@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Reminder</string>
+    <!-- Replace with the default_web_client_id from your own google-services.json -->
+    <string name="default_web_client_id">REPLACE_WITH_YOUR_OAUTH_CLIENT_ID</string>
+</resources>

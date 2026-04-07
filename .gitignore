@@ -1,0 +1,78 @@
+## Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+captures/
+
+## Gradle
+.gradle/
+build/
+**/build/
+gradle-app.setting
+!gradle-wrapper.jar
+.gradletasknamecache
+local.properties
+
+## Build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+bin/
+gen/
+out/
+release/
+
+## NDK
+.externalNativeBuild/
+.cxx/
+
+## Kotlin
+*.kotlin_module
+
+## Logs
+*.log
+hs_err_pid*
+
+## Lint
+lint/intermediates/
+lint/generated/
+lint/outputs/
+lint/tmp/
+lint/reports/
+
+## Firebase secrets (CRITICAL)
+google-services.json
+**/google-services.json
+firebase-debug.log
+firebase-debug.*.log
+.firebaserc
+
+## Signing keys (CRITICAL)
+*.jks
+*.keystore
+keystore.properties
+key.properties
+release-key*
+
+## OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+## VS Code
+.vscode/
+
+## Local Claude / agent state
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
+
+## Secrets and environment
+.env
+.env.*
+secrets.properties
