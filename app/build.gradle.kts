@@ -14,8 +14,8 @@ android {
         applicationId = "com.simplereminder"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 4
+        versionName = "1.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -100,8 +100,12 @@ dependencies {
 
     // Google Sign-In
     implementation("com.google.android.gms:play-services-auth:21.0.0")
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 kapt {
     correctErrorTypes = true
 }
+
+

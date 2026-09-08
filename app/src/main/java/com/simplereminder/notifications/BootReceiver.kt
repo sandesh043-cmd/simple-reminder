@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.simplereminder.data.local.ReminderDao
+import com.simplereminder.util.AppUpdateTracker
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,22 +16,12 @@ import javax.inject.Inject
  * Reschedules all active alarms after device reboot, app update, or
  * timezone/time change.
  *
- * CRITICAL SAFETY RULE: This receiver must NEVER modify dateTimeUtc or
- * write to the Room database.  All dates are stored in UTC epoch millis
- * which are timezone-independent.  Writing here races with
- * FirestoreSyncManager and historically corrupted reminder dates
- * (ACTION_DATE_CHANGED fires at midnight every day and was resetting
- * all future reminders to today).
+ * CRITICAL SAFETY RULE: This receiver must NEVER modify dateTimeUtc or write
+ * to the Room database. All dates are stored in UTC epoch millis which are
+ * timezone-independent. Writing here historically corrupted reminder dates
+ * because ACTION_DATE_CHANGED fires at midnight every day.
  *
- * The ONLY job here is to re-register AlarmManager alarms that the OS
- * cleared on reboot / package update / timezone change.
- *
- * Handles:
- *   - [Intent.ACTION_BOOT_COMPLETED]
- *   - [Intent.ACTION_MY_PACKAGE_REPLACED]
- *   - [Intent.ACTION_TIMEZONE_CHANGED]
- *   - [Intent.ACTION_TIME_CHANGED]
- *   - [Intent.ACTION_DATE_CHANGED]
+ * The ONLY job here is to re-register AlarmManager alarms that the OS cleared.
  */
 @AndroidEntryPoint
 class BootReceiver : BroadcastReceiver() {
@@ -41,6 +32,10 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         Log.d("BootReceiver", "Received: $action")
+
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            AppUpdateTracker.markPackageReplaced(context)
+        }
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
@@ -60,16 +55,8 @@ class BootReceiver : BroadcastReceiver() {
         Log.d("BootReceiver", "Rescheduling ${reminders.size} reminders after $action")
 
         var scheduledCount = 0
-        var skippedCount = 0
 
         for (reminder in reminders) {
-            // Just re-register every alarm with AlarmManager using the existing
-            // dateTimeUtc / snoozedUntilUtc.  AlarmScheduler.schedule() will
-            // skip any alarm whose trigger time is already in the past.
-            // Overdue reminders appear in the Overdue section when the user
-            // opens the app — no need to fire them here.
-            alarmScheduler.schedule(reminder)
-
             val triggerTime = if (reminder.status == "snoozed" && reminder.snoozedUntilUtc != null) {
                 reminder.snoozedUntilUtc
             } else {
@@ -77,12 +64,18 @@ class BootReceiver : BroadcastReceiver() {
             }
 
             if (triggerTime > now) {
-                scheduledCount++
+                alarmScheduler.schedule(reminder)
             } else {
-                skippedCount++
+                val staggerMillis = ((reminder.alarmRequestCode % 12).coerceAtLeast(0)) * 5 * 60 * 1000L
+                alarmScheduler.scheduleOverdueFollowUp(
+                    reminder = reminder,
+                    nowUtc = now,
+                    minDelayMillis = staggerMillis
+                )
             }
+            scheduledCount++
         }
 
-        Log.d("BootReceiver", "Done: $scheduledCount scheduled, $skippedCount overdue/skipped")
+        Log.d("BootReceiver", "Done: $scheduledCount scheduled")
     }
 }

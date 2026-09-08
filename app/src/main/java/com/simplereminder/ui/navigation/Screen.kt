@@ -5,6 +5,7 @@ sealed class Screen(val route: String) {
     data object Home : Screen("home")
     data object AllReminders : Screen("all_reminders")
     data object Calendar : Screen("calendar")
+    data object Archived : Screen("archived")
     data object ReminderList : Screen("reminder_list")
     data object AddEditReminder : Screen("add_edit_reminder?reminderId={reminderId}") {
         fun createRoute(reminderId: String? = null): String =

@@ -43,17 +43,17 @@ object RecurrenceCalculator {
         repeat: String,
         localHour: Int,
         localMinute: Int,
-        timeZone: String
+        timeZone: String,
+        nowUtc: Long = System.currentTimeMillis()
     ): Long {
         val zone = try { ZoneId.of(timeZone) } catch (_: Exception) { ZoneId.systemDefault() }
-        val now = ZonedDateTime.now(zone)
-        // Use the later of the reminder's stored date or today, so overdue
-        // reminders advance to a future date instead of another past date.
+        val now = java.time.Instant.ofEpochMilli(nowUtc).atZone(zone)
         val baseInstant = java.time.Instant.ofEpochMilli(currentDateUtc)
         val storedLocal = ZonedDateTime.ofInstant(baseInstant, zone).toLocalDate()
-        val baseDate = if (storedLocal.isBefore(now.toLocalDate())) now.toLocalDate() else storedLocal
 
-        var nextDate = computeNextDate(baseDate, repeat)
+        // Advance from the stored occurrence, not from today. Starting from
+        // today can skip calendar-shaped patterns such as "last Saturday".
+        var nextDate = computeNextDate(storedLocal, repeat)
         val time = LocalTime.of(localHour, localMinute)
 
         // Safety: keep advancing if the computed date is still not in the future.
@@ -184,3 +184,6 @@ object RecurrenceCalculator {
         return lastDayOfQuarter.with(TemporalAdjusters.previousOrSame(targetDay))
     }
 }
+
+
+

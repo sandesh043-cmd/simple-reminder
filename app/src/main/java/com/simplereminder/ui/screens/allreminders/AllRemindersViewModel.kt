@@ -1,4 +1,4 @@
-package com.simplereminder.ui.screens.allreminders
+﻿package com.simplereminder.ui.screens.allreminders
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -44,16 +44,12 @@ class AllRemindersViewModel @Inject constructor(
             active.filter { it.category == categoryFilter.key }
         }
 
-        val overdue = filtered.filter {
-            it.dateTimeUtc <= now && (
-                it.status != "snoozed" ||
-                (it.snoozedUntilUtc != null && it.snoozedUntilUtc <= now)
-            )
-        }
-        val upcoming = filtered.filter {
-            it.dateTimeUtc > now ||
-            (it.status == "snoozed" && (it.snoozedUntilUtc == null || it.snoozedUntilUtc > now))
-        }.sortedBy { it.dateTimeUtc }
+        val overdue = filtered
+            .filter { effectiveTriggerUtc(it) <= now }
+            .sortedBy { effectiveTriggerUtc(it) }
+        val upcoming = filtered
+            .filter { effectiveTriggerUtc(it) > now }
+            .sortedBy { effectiveTriggerUtc(it) }
 
         AllRemindersUiState(
             overdueReminders = overdue,
@@ -97,4 +93,11 @@ class AllRemindersViewModel @Inject constructor(
             _snoozeTargetId.value = null
         }
     }
+
+    private fun effectiveTriggerUtc(reminder: ReminderEntity): Long =
+        if (reminder.status == "snoozed" && reminder.snoozedUntilUtc != null) {
+            reminder.snoozedUntilUtc
+        } else {
+            reminder.dateTimeUtc
+        }
 }

@@ -1,163 +1,76 @@
 # Simple Reminder
 
-A native Android reminder app that fires reliable local notifications, syncs across devices in real time through Firebase, and ships with an Australian public holiday calendar built in.
+A native Android app for the daily and recurring reminders I previously relied on Alexa to manage.
 
-## Why I built this
+I wanted a reminder workflow that suited my routines. The app combines a local reminder list, scheduled notifications, snooze, recurrence and optional account-based synchronisation.
 
-Stock reminder apps on Android have two failure modes I kept running into. They either rely on push notifications, which battery optimization on certain Android skins drops without warning, or they sync only on a manual refresh, so a reminder I added on one device takes hours to appear on the other. I wanted local AlarmManager exact alarms that fire even in Doze, plus real time Firestore sync that propagates the moment a change is saved. I also wanted public holiday reminders for Victoria, Australia, three days in advance, baked in. Off the shelf apps did one or the other. So I built my own.
+![Reminder components rendered with fictional records](docs/screenshots/reminders.png)
+
+The image above is a preview of the actual Compose reminder components using fictional records. It is not a capture of my personal reminder list.
 
 ## Features
 
-* **Reliable local notifications.** Every reminder is scheduled with `AlarmManager.setExactAndAllowWhileIdle`, which fires through Doze and battery optimization. Push notifications are never used to deliver reminders, only to nudge the sync worker.
-* **Real time cross device sync.** Reminders live under `users/{uid}/reminders/{id}` in Firestore. A `FirestoreSyncManager` snapshot listener keeps every signed in device up to date instantly. Last write wins based on a UTC timestamp, with offline edits protected from being overwritten.
-* **Offline first.** Room is the source of truth for the UI. Edits made offline are queued locally with an `isSynced = false` flag, and a periodic WorkManager job pushes them to Firestore when the network is back.
-* **Recurring patterns galore.** One off, daily, weekly, bi weekly, tri weekly, monthly, quarterly, yearly, every weekday, weekdays only, weekends only, first or last weekday of the month, last day of the month, last Friday or Saturday or Sunday of the quarter.
-* **Snooze.** Bottom sheet with 5, 15, 30 minutes, 1 hour, 3 hours, and Tomorrow.
-* **Categories.** Personal, work, health, trading, and birthdays, each with a color tag.
-* **Australian holiday calendar.** National plus Victoria public holidays and Melbourne specific events for the current year and next year. Optional reminders fire three days before each holiday at 9 AM Melbourne time.
-* **Survives reboots and time changes.** A boot receiver listens for `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `TIMEZONE_CHANGED`, `TIME_SET`, and `DATE_CHANGED`, and re registers all alarms without touching the data.
-* **Time zone safe.** Every reminder stores both an absolute UTC epoch and the local hour, minute, and IANA time zone. The next occurrence is computed in the original wall clock time even across DST or device travel.
-* **Reliability health check.** A settings screen surfaces whether notifications, exact alarms, and battery optimization exemption are correctly granted, with Samsung specific guidance for the One UI battery quirks.
-* **Pitch black dark theme.** Material 3 colors on a true black background.
+* Search active reminders from Home and browse the calendar or archive.
+* Create one-off and recurring reminders, mark them complete and snooze them.
+* Store reminders locally with Room and queue offline changes for synchronisation.
+* Use AlarmManager for local notification scheduling, with permission guidance in Settings.
+* Synchronise signed-in records through Firebase Auth and Firestore.
 
-## Tech stack
+## Stack
 
-| Layer | Choice |
-|---|---|
-| Language | Kotlin 1.9.22 (JVM target 17) |
-| UI | Jetpack Compose with Material 3, navigation compose, and material icons extended |
-| Architecture | Single activity, MVVM with Hilt for DI |
-| Local storage | Room 2.6.1 |
-| Background work | WorkManager 2.9.0 with Hilt worker factory |
-| Sync backend | Firebase Firestore (Firebase BOM 32.7.2) |
-| Auth | Firebase Auth with Google Sign In (`play-services-auth` 21.0.0) |
-| Push transport | Firebase Cloud Messaging, data only sync nudges |
-| Local notifications | AlarmManager exact alarms with Doze bypass |
-| Build | Android Gradle Plugin 8.2.2, Kotlin DSL build files |
-| minSdk / targetSdk | 26 / 34 |
+Kotlin, Jetpack Compose, Material 3, Hilt, Room, WorkManager, Firebase and Android AlarmManager. The project targets Android SDK 34, supports Android 8 and later, and uses Java 17 language compatibility.
 
-## Project structure
+## Build with your own Firebase project
 
-```
-android/
-|-- build.gradle.kts                Root project plugins
-|-- settings.gradle.kts
-|-- gradle.properties
-`-- app/
-    |-- build.gradle.kts            App module dependencies
-    |-- proguard-rules.pro
-    `-- src/main/
-        |-- AndroidManifest.xml
-        |-- res/                    drawables, themes, strings, mipmaps
-        `-- java/com/simplereminder/
-            |-- SimpleReminderApp.kt        @HiltAndroidApp Application class
-            |-- MainActivity.kt             Single activity Compose host
-            |-- auth/
-            |   `-- AuthManager.kt          Google Sign In plus post auth setup
-            |-- data/
-            |   |-- local/                  Room layer (Entity, Dao, Database)
-            |   |-- repository/             Repository interface plus sync aware impl
-            |   `-- sync/                   FirestoreDataSource, Mapper, SyncManager,
-            |                               OfflineSyncWorker, MyFirebaseMessagingService
-            |-- di/
-            |   `-- AppModule.kt            Hilt module
-            |-- domain/model/               Pure Kotlin enums and the Reminder data class
-            |-- notifications/
-            |   |-- AlarmReceiver.kt        Fires when a reminder is due
-            |   |-- AlarmScheduler.kt       Wraps AlarmManager exact alarms
-            |   |-- BootReceiver.kt         Re registers alarms after reboot or update
-            |   |-- NotificationHelper.kt   Builds notifications and channels
-            |   `-- HolidayNotificationScheduler.kt
-            |-- ui/
-            |   |-- components/             ReminderItem, SnoozeDialog
-            |   |-- navigation/             NavHost plus sealed Screen routes
-            |   |-- screens/                auth, reminderlist, allreminders,
-            |   |                           addedit, calendar, settings
-            |   `-- theme/                  Pitch black palette plus Material 3 theme
-            `-- util/
-                |-- PermissionManager.kt
-                `-- RecurrenceCalculator.kt
-```
+The repository excludes my Firebase configuration, OAuth client ID, signing keys and reminder database. It does not connect to my account.
 
-## Build and run
+1. Install Android Studio, a compatible JDK and Android SDK 34.
+2. Create your own Firebase project and register an Android app named `com.simplereminder`.
+3. Enable Google sign-in and Firestore in that project. Register your debug signing certificate as required by Firebase.
+4. Put your project's `google-services.json` in `app/`. That file is ignored by Git.
+5. Replace `REPLACE_WITH_YOUR_OAUTH_CLIENT_ID` in `app/src/main/res/values/strings.xml` with your project's web OAuth client ID. Keep your configured copy local.
+6. Apply rules that restrict reminder records to their signed-in owner. For example:
 
-### Prerequisites
-
-* Android Studio Hedgehog or newer
-* JDK 17
-* Android SDK with platform 34 installed
-
-### Firebase setup (required for sign in and sync)
-
-This repository does not include `app/google-services.json` or any OAuth client identifiers. To run the app you need to provide your own.
-
-1. Create a Firebase project at `https://console.firebase.google.com`.
-2. Add an Android app with package name `com.simplereminder`. Use the SHA1 of your debug keystore for OAuth (`gradlew signingReport`).
-3. Enable Authentication with the Google provider, and enable Cloud Firestore.
-4. Download the generated `google-services.json` and drop it into `app/`.
-5. Open `google-services.json`, find the OAuth client of `client_type: 3` (the web client), copy its `client_id`, and paste it into `app/src/main/res/values/strings.xml` as the value of `default_web_client_id`. The committed file ships with `REPLACE_WITH_YOUR_OAUTH_CLIENT_ID` as a placeholder.
-6. Add the following Firestore security rules at minimum (refine for production):
-
-```
+```text
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid}/{document=**} {
+    match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+      match /reminders/{reminderId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
     }
   }
 }
 ```
 
-### Build
+The parent user document stores that user's device token metadata. These example rules isolate users; validate them in your own Firebase test project before use. Do not commit your configured OAuth resource value or Firebase configuration.
 
-```
-git clone https://github.com/sandesh043-cmd/simple-reminder.git
-cd simple-reminder
-gradlew.bat assembleDebug
-```
+From the repository root on Windows:
 
-The debug APK lands in `app/build/outputs/apk/debug/`. On macOS or Linux use `./gradlew assembleDebug` instead. The simplest path is to open the `simple-reminder` folder in Android Studio and click Run.
-
-### Install on a connected device
-
-```
-gradlew.bat installDebug
+```powershell
+.\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
-### Permissions to grant on first run
+The APK is created under `app/build/outputs/apk/debug/`. The checked-in wrapper script is for Windows; Android Studio provides the simplest setup on other platforms.
 
-The app requests several permissions at runtime. The Settings screen surfaces a health check for each one.
+## Fictional examples
 
-* Notifications (Android 13 and above)
-* Exact alarms (`SCHEDULE_EXACT_ALARM`)
-* Battery optimization exemption (recommended)
-* On Samsung devices, also disable any "Put unused app to sleep" entries for Reminder under Device Care
+See [sample-reminders.json](sample-data/sample-reminders.json) for made-up reminder records, including recurrence, a completed item and a snoozed item. These are documentation fixtures, not an export of a real account and not an automatic importer. Use a separate test account when entering examples.
 
-## Architecture notes
+## Implementation notes
 
-### Local first, last write wins
+The UI observes Room. The repository layer coordinates edits, local alarms and Firestore synchronisation. UTC timestamps and the intended time zone are stored separately. The boot receiver reschedules saved alarm times; it does not rewrite reminder dates. Home periodically reevaluates date buckets to avoid stale Today and Tomorrow sections.
 
-Room is the single source of truth for the UI. ViewModels expose `Flow<List<ReminderEntity>>` from the DAO and never read directly from Firestore. `SyncAwareReminderRepository` writes to Room first with `isSynced = false`, then attempts a Firestore upload in the background. If the upload fails, the periodic `OfflineSyncWorker` retries.
+## Limits and verification
 
-For incoming changes, `FirestoreSyncManager.startListening()` registers a real time snapshot listener and runs a merge function that compares `remote.updatedAtUtc > local.updatedAtUtc`. If `local.isSynced == false` the local row wins, so an offline edit is never overwritten by a stale remote copy. Deletes propagate as tombstones (a `deletedAt` field) instead of hard deletes.
+Notification delivery depends on Android permissions and device power management. A successful build does not prove alarm delivery on every phone. Cloud sign-in and synchronisation require the reader's own Firebase setup. Review [verification notes](VERIFICATION.md) for what was checked in this portfolio refresh.
 
-### Why local AlarmManager and not FCM for delivery
+## AI assistance
 
-Push notifications under battery optimization are unreliable on many Android devices, especially Samsung One UI and Xiaomi MIUI. Local exact alarms scheduled through `AlarmManager.setExactAndAllowWhileIdle` fire through Doze. FCM in this app is used only as a data only "SYNC_NUDGE" message that triggers `OfflineSyncWorker`. It is never used to deliver a reminder.
+Developed with AI assistance. I set the requirements and refined the behaviour through daily use. The code and tests are included so readers can inspect the implementation.
 
-### Date and time storage
+## Reuse
 
-Every reminder stores both `dateTimeUtc` (epoch millis) and the original `localHour`, `localMinute`, and IANA `timeZone`. `RecurrenceCalculator` always computes the next occurrence in the original wall clock time, so a 7 AM reminder stays at 7 AM across DST and across timezone changes.
-
-### BootReceiver safety rule
-
-`BootReceiver` must never write to Room. It only re registers AlarmManager alarms with the existing `dateTimeUtc`. An earlier version had a `recomputeNextFireTime()` function that wiped all future reminders to "today" because `ACTION_DATE_CHANGED` fires at every midnight. That function has been deleted.
-
-## Built with Claude
-
-I used Claude as a development partner throughout this project. The local first sync model, the BootReceiver safety rule, the FCM data only nudge pattern, and the time zone storage approach were all worked out in conversation. Every line in the repository was written and reviewed by me. Claude turned what would otherwise have been a long side project into a few focused weekends of work.
-
-## License
-
-This project is released for portfolio and reference purposes. Feel free to read the code and borrow ideas.
+Published for portfolio review. No open source licence is granted by this repository; contact the author before reusing substantial portions.

@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import com.simplereminder.auth.AuthManager
 import com.simplereminder.notifications.HolidayNotificationScheduler
 import com.simplereminder.notifications.NotificationHelper
+import com.simplereminder.util.AppUpdateTracker
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,7 @@ class SimpleReminderApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        AppUpdateTracker.markVersionChangeIfNeeded(this)
         notificationHelper.createNotificationChannels()
         holidayNotificationScheduler.createNotificationChannel()
         holidayNotificationScheduler.scheduleUpcomingHolidayReminders()

@@ -16,7 +16,8 @@ data class CalendarUiState(
     val currentMonth: YearMonth = YearMonth.now(),
     val selectedDate: LocalDate? = null,
     val holidays: List<CalendarEvent> = emptyList(),
-    val selectedDayEvents: List<CalendarEvent> = emptyList()
+    val selectedDayEvents: List<CalendarEvent> = emptyList(),
+    val upcomingEvents: List<CalendarEvent> = emptyList()
 )
 
 @HiltViewModel
@@ -36,11 +37,13 @@ class CalendarViewModel @Inject constructor(
 
     fun loadMonth(yearMonth: YearMonth) {
         val holidays = AustralianHolidays.getHolidaysForMonth(yearMonth.year, yearMonth.monthValue)
+        val upcomingEvents = AustralianHolidays.getUpcomingEvents(fromDate = LocalDate.now())
         _uiState.value = _uiState.value.copy(
             currentMonth = yearMonth,
             holidays = holidays,
             selectedDate = null,
-            selectedDayEvents = emptyList()
+            selectedDayEvents = emptyList(),
+            upcomingEvents = upcomingEvents
         )
     }
 

@@ -1,4 +1,4 @@
-package com.simplereminder.ui.screens.allreminders
+﻿package com.simplereminder.ui.screens.allreminders
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +40,7 @@ import com.simplereminder.ui.components.ReminderItem
 import com.simplereminder.ui.components.SnoozeBottomSheet
 import com.simplereminder.ui.screens.reminderlist.SectionHeader
 import com.simplereminder.ui.theme.AccentBlue
+import com.simplereminder.ui.theme.AccentRed
 import com.simplereminder.ui.theme.CardBackground
 import com.simplereminder.ui.theme.CategoryBirthdays
 import com.simplereminder.ui.theme.CategoryHealth
@@ -136,7 +137,7 @@ fun AllRemindersScreen(
                     }
                 }
 
-                val hasAny = uiState.upcomingReminders.isNotEmpty()
+                val hasAny = uiState.overdueReminders.isNotEmpty() || uiState.upcomingReminders.isNotEmpty()
 
                 if (!hasAny) {
                     Box(
@@ -162,7 +163,28 @@ fun AllRemindersScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        // Upcoming section only (overdue shown in Home tab)
+                        if (uiState.overdueReminders.isNotEmpty()) {
+                            item {
+                                SectionHeader(
+                                    title = "Overdue",
+                                    count = uiState.overdueReminders.size,
+                                    color = AccentRed
+                                )
+                            }
+                            items(uiState.overdueReminders, key = { it.id }) { reminder ->
+                                ReminderItem(
+                                    reminder = reminder,
+                                    isOverdue = true,
+                                    onCheckedChange = { checked ->
+                                        if (checked) viewModel.completeReminder(reminder.id)
+                                    },
+                                    onClick = { onEditReminder(reminder.id) },
+                                    onSnooze = { viewModel.openSnoozeDialog(reminder.id) },
+                                    onDelete = { viewModel.deleteReminder(reminder.id) }
+                                )
+                            }
+                        }
+                        // Upcoming section
                         if (uiState.upcomingReminders.isNotEmpty()) {
                             item {
                                 SectionHeader(
@@ -175,11 +197,11 @@ fun AllRemindersScreen(
                                 ReminderItem(
                                     reminder = reminder,
                                     showCheckbox = false,
-                                    enableSwipe = false,
                                     onCheckedChange = { checked ->
                                         if (checked) viewModel.completeReminder(reminder.id)
                                     },
                                     onClick = { onEditReminder(reminder.id) },
+                                    onSnooze = { viewModel.openSnoozeDialog(reminder.id) },
                                     onDelete = { viewModel.deleteReminder(reminder.id) }
                                 )
                             }
@@ -200,3 +222,5 @@ fun AllRemindersScreen(
         )
     }
 }
+
+

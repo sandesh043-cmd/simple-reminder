@@ -38,7 +38,6 @@ interface ReminderDao {
         SELECT * FROM reminders
         WHERE status = 'completed' AND is_deleted = 0
         ORDER BY completed_at_utc DESC
-        LIMIT 50
     """)
     fun getCompletedReminders(): Flow<List<ReminderEntity>>
 
@@ -56,7 +55,7 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE is_synced = 0 AND is_deleted = 0")
     suspend fun getUnsyncedReminders(): List<ReminderEntity>
 
-    @Query("SELECT * FROM reminders WHERE is_deleted = 1")
+    @Query("SELECT * FROM reminders WHERE is_deleted = 1 AND is_synced = 0")
     suspend fun getPendingDeletes(): List<ReminderEntity>
 
     @Query("SELECT MAX(alarm_request_code) FROM reminders")

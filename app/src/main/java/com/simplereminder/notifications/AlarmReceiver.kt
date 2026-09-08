@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.simplereminder.data.local.ReminderDao
+import com.simplereminder.util.OverdueReminderPolicy
 import com.simplereminder.util.RecurrenceCalculator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +31,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val reminderId = intent.getStringExtra(NotificationHelper.EXTRA_REMINDER_ID) ?: return
 
-        val pendingResult = goAsync() // keep receiver alive during coroutine
+        val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 when (intent.action) {
@@ -50,17 +51,20 @@ class AlarmReceiver : BroadcastReceiver() {
         val reminder = reminderDao.getReminderById(reminderId) ?: return
         if (reminder.isDeleted || reminder.status == "deleted" || reminder.status == "completed") return
 
+        val now = System.currentTimeMillis()
         Log.d("AlarmReceiver", "Alarm fired for: ${reminder.text}")
 
-        // 1. Show notification
+        if (OverdueReminderPolicy.isQuietTime(now)) {
+            val nextAllowed = OverdueReminderPolicy.nextAllowedTime(now)
+            alarmScheduler.scheduleOverdueFollowUpAt(reminder, nextAllowed)
+            Log.d("AlarmReceiver", "Quiet hours; rescheduled ${reminder.text} for $nextAllowed")
+            return
+        }
+
         notificationHelper.showReminderNotification(reminder)
 
-        // 2. Update lastNotified and clear snooze state if the snooze has expired.
-        //    Do NOT advance recurring reminders here — that only happens when the
-        //    user explicitly marks it done, to avoid double-advancing.
-        //    Do NOT schedule re-notifications — that caused all overdue reminders
-        //    to fire at once in a nag loop after APK install / reboot.
-        val now = System.currentTimeMillis()
+        // Keep the original due date. Recurring reminders only advance when the
+        // user explicitly marks them done, avoiding double-advancing.
         val updated = reminder.copy(
             status = "active",
             snoozedUntilUtc = null,
@@ -69,12 +73,15 @@ class AlarmReceiver : BroadcastReceiver() {
             isSynced = false
         )
         reminderDao.upsert(updated)
+
+        val nextOverdueNudge = OverdueReminderPolicy.nextAfterNotification(now)
+        alarmScheduler.scheduleOverdueFollowUpAt(updated, nextOverdueNudge)
     }
 
     private suspend fun handleSnooze(reminderId: String) {
         val reminder = reminderDao.getReminderById(reminderId) ?: return
 
-        val snoozeUntil = System.currentTimeMillis() + 60 * 60 * 1000 // 1 hour
+        val snoozeUntil = System.currentTimeMillis() + 60 * 60 * 1000L
         val snoozed = reminder.copy(
             status = "snoozed",
             snoozedUntilUtc = snoozeUntil,
@@ -82,9 +89,9 @@ class AlarmReceiver : BroadcastReceiver() {
             isSynced = false
         )
         reminderDao.upsert(snoozed)
+        alarmScheduler.cancel(reminder.id, reminder.alarmRequestCode)
         alarmScheduler.schedule(snoozed)
 
-        // Dismiss the notification
         notificationHelper.cancelNotification(reminder.alarmRequestCode)
         Log.d("AlarmReceiver", "Snoozed ${reminder.text} for 1 hour")
     }
@@ -92,6 +99,8 @@ class AlarmReceiver : BroadcastReceiver() {
     private suspend fun handleDone(reminderId: String) {
         val reminder = reminderDao.getReminderById(reminderId) ?: return
         val now = System.currentTimeMillis()
+
+        alarmScheduler.cancel(reminder.id, reminder.alarmRequestCode)
 
         if (reminder.repeat == "one-off") {
             val completed = reminder.copy(
@@ -103,7 +112,6 @@ class AlarmReceiver : BroadcastReceiver() {
             )
             reminderDao.upsert(completed)
         } else {
-            // Recurring: advance to next occurrence
             val nextDateTimeUtc = RecurrenceCalculator.calculateNextOccurrence(
                 currentDateUtc = reminder.dateTimeUtc,
                 repeat = reminder.repeat,
@@ -122,7 +130,6 @@ class AlarmReceiver : BroadcastReceiver() {
             alarmScheduler.schedule(next)
         }
 
-        // Dismiss the notification
         notificationHelper.cancelNotification(reminder.alarmRequestCode)
         Log.d("AlarmReceiver", "Completed ${reminder.text}")
     }

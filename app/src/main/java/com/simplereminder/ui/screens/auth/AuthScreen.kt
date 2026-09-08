@@ -1,4 +1,4 @@
-package com.simplereminder.ui.screens.auth
+﻿package com.simplereminder.ui.screens.auth
 
 import android.app.Activity
 import android.util.Log
@@ -60,8 +60,8 @@ fun AuthScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "⏰",
-                style = MaterialTheme.typography.displayLarge
+                text = "Reminder",
+                style = MaterialTheme.typography.headlineMedium
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -120,3 +120,4 @@ fun AuthScreen(
         }
     }
 }
+

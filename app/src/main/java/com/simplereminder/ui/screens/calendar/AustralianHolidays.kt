@@ -1,4 +1,4 @@
-package com.simplereminder.ui.screens.calendar
+﻿package com.simplereminder.ui.screens.calendar
 
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -9,9 +9,11 @@ import java.time.temporal.TemporalAdjusters
  * Type of calendar event for styling purposes.
  */
 enum class HolidayType {
-    NATIONAL,       // National public holidays (all of Australia)
-    VICTORIA,       // Victoria-specific public holidays
-    MELBOURNE_EVENT // Notable Melbourne events/festivals (not public holidays)
+    NATIONAL,        // Australia-wide public holidays or nationally observed public holidays
+    VICTORIA,        // Victoria-specific public holidays
+    AUSTRALIA_EVENT, // National observances that are not public holidays
+    MELBOURNE_EVENT, // Notable Melbourne events that are not public holidays
+    HINDU_FESTIVAL   // Major Hindu festivals; dates can vary by location/tradition
 }
 
 data class CalendarEvent(
@@ -22,177 +24,364 @@ data class CalendarEvent(
 )
 
 /**
- * Computes all Victorian + National public holidays and notable Melbourne events
- * for a given year. Handles movable holidays (Easter, Queen's Birthday, etc.)
- * correctly using date calculation rules.
+ * Computes Victorian public holidays plus major Australian observances.
  */
 object AustralianHolidays {
 
     fun getHolidaysForYear(year: Int): List<CalendarEvent> {
-        val holidays = mutableListOf<CalendarEvent>()
+        val events = mutableListOf<CalendarEvent>()
 
-        // ═══════════════════════════════════════════════════════════
-        // NATIONAL PUBLIC HOLIDAYS
-        // ═══════════════════════════════════════════════════════════
+        addNewYearsDay(events, year)
+        addAustraliaDay(events, year)
+        addEasterPublicHolidays(events, year)
+        addFixedEvent(
+            events = events,
+            name = "ANZAC Day",
+            date = LocalDate.of(year, Month.APRIL, 25),
+            type = HolidayType.NATIONAL,
+            description = "National public holiday"
+        )
+        addVictorianPublicHolidays(events, year)
+        addChristmasAndBoxingDay(events, year)
+        addAustralianObservances(events, year)
+        addMelbourneEvents(events, year)
+        addMajorHinduFestivals(events, year)
 
-        // New Year's Day - Jan 1
-        holidays.add(CalendarEvent(
-            "New Year's Day", LocalDate.of(year, 1, 1),
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-
-        // Australia Day - Jan 26
-        holidays.add(CalendarEvent(
-            "Australia Day", LocalDate.of(year, 1, 26),
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-
-        // Easter dates (Good Friday, Saturday, Easter Sunday, Easter Monday)
-        val easterSunday = computeEasterSunday(year)
-        holidays.add(CalendarEvent(
-            "Good Friday", easterSunday.minusDays(2),
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-        holidays.add(CalendarEvent(
-            "Easter Saturday", easterSunday.minusDays(1),
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-        holidays.add(CalendarEvent(
-            "Easter Sunday", easterSunday,
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-        holidays.add(CalendarEvent(
-            "Easter Monday", easterSunday.plusDays(1),
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-
-        // Anzac Day - Apr 25
-        holidays.add(CalendarEvent(
-            "Anzac Day", LocalDate.of(year, 4, 25),
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-
-        // Queen's Birthday (VIC) - Second Monday of June
-        val queensBirthday = LocalDate.of(year, 6, 1)
-            .with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.MONDAY))
-        holidays.add(CalendarEvent(
-            "Queen's Birthday", queensBirthday,
-            HolidayType.NATIONAL, "National public holiday (VIC: 2nd Mon of June)"
-        ))
-
-        // Christmas Day - Dec 25
-        holidays.add(CalendarEvent(
-            "Christmas Day", LocalDate.of(year, 12, 25),
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-
-        // Boxing Day - Dec 26
-        holidays.add(CalendarEvent(
-            "Boxing Day", LocalDate.of(year, 12, 26),
-            HolidayType.NATIONAL, "National public holiday"
-        ))
-
-        // ═══════════════════════════════════════════════════════════
-        // VICTORIA-SPECIFIC PUBLIC HOLIDAYS
-        // ═══════════════════════════════════════════════════════════
-
-        // Melbourne Cup Day - First Tuesday of November
-        val melbourneCup = LocalDate.of(year, 11, 1)
-            .with(TemporalAdjusters.dayOfWeekInMonth(1, DayOfWeek.TUESDAY))
-        holidays.add(CalendarEvent(
-            "Melbourne Cup Day", melbourneCup,
-            HolidayType.VICTORIA, "Victoria public holiday - The race that stops a nation"
-        ))
-
-        // AFL Grand Final Friday - Friday before the last Saturday of September
-        val lastSatSep = LocalDate.of(year, 9, 1)
-            .with(TemporalAdjusters.lastInMonth(DayOfWeek.SATURDAY))
-        val aflGrandFinalFriday = lastSatSep.minusDays(1)
-        holidays.add(CalendarEvent(
-            "AFL Grand Final Friday", aflGrandFinalFriday,
-            HolidayType.VICTORIA, "Victoria public holiday"
-        ))
-
-        // ═══════════════════════════════════════════════════════════
-        // NOTABLE MELBOURNE EVENTS & FESTIVALS
-        // ═══════════════════════════════════════════════════════════
-
-        // Australian Open - typically starts 2nd or 3rd Monday of January, runs 2 weeks
-        val aoStart = LocalDate.of(year, 1, 1)
-            .with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.MONDAY))
-        holidays.add(CalendarEvent(
-            "Australian Open (starts)", aoStart,
-            HolidayType.MELBOURNE_EVENT, "Grand Slam tennis at Melbourne Park"
-        ))
-
-        // Formula 1 Australian Grand Prix - typically mid-March
-        val f1Weekend = LocalDate.of(year, 3, 1)
-            .with(TemporalAdjusters.dayOfWeekInMonth(3, DayOfWeek.SUNDAY))
-        holidays.add(CalendarEvent(
-            "F1 Australian Grand Prix", f1Weekend,
-            HolidayType.MELBOURNE_EVENT, "Formula 1 at Albert Park, Melbourne"
-        ))
-
-        // Melbourne International Comedy Festival - starts late March/early April, ~4 weeks
-        holidays.add(CalendarEvent(
-            "Melbourne Comedy Festival (starts)", LocalDate.of(year, 3, 27),
-            HolidayType.MELBOURNE_EVENT, "One of the largest comedy festivals in the world"
-        ))
-
-        // Anzac Day March (already a national holiday, but adding the Melbourne event context)
-        // Skipped as Anzac Day is already in national holidays
-
-        // Melbourne International Film Festival (MIFF) - typically August
-        holidays.add(CalendarEvent(
-            "MIFF (starts)", LocalDate.of(year, 8, 1)
-                .with(TemporalAdjusters.dayOfWeekInMonth(1, DayOfWeek.THURSDAY)),
-            HolidayType.MELBOURNE_EVENT, "Melbourne International Film Festival"
-        ))
-
-        // Melbourne Cup Carnival / Spring Racing (broader context around Cup Day)
-        // Already covered by Melbourne Cup Day public holiday
-
-        // White Night Melbourne - typically February/March
-        holidays.add(CalendarEvent(
-            "White Night Melbourne", LocalDate.of(year, 2, 1)
-                .with(TemporalAdjusters.dayOfWeekInMonth(3, DayOfWeek.SATURDAY)),
-            HolidayType.MELBOURNE_EVENT, "All-night arts and culture festival"
-        ))
-
-        // Moomba Festival - Labour Day weekend (2nd Mon of March)
-        val labourDay = LocalDate.of(year, 3, 1)
-            .with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.MONDAY))
-        holidays.add(CalendarEvent(
-            "Labour Day", labourDay,
-            HolidayType.VICTORIA, "Victoria public holiday"
-        ))
-        holidays.add(CalendarEvent(
-            "Moomba Festival", labourDay,
-            HolidayType.MELBOURNE_EVENT, "Melbourne's free community festival on the Yarra"
-        ))
-
-        // Melbourne Food & Wine Festival - typically March
-        holidays.add(CalendarEvent(
-            "Melbourne Food & Wine Festival", LocalDate.of(year, 3, 1)
-                .with(TemporalAdjusters.dayOfWeekInMonth(1, DayOfWeek.FRIDAY)),
-            HolidayType.MELBOURNE_EVENT, "Celebrating Melbourne's world-class food scene"
-        ))
-
-        // Diwali Festival of Lights - typically October/November
-        holidays.add(CalendarEvent(
-            "Diwali Festival", LocalDate.of(year, 10, 1)
-                .with(TemporalAdjusters.dayOfWeekInMonth(4, DayOfWeek.SATURDAY)),
-            HolidayType.MELBOURNE_EVENT, "Festival of Lights celebrations in Federation Square"
-        ))
-
-        // New Year's Eve fireworks
-        holidays.add(CalendarEvent(
-            "New Year's Eve", LocalDate.of(year, 12, 31),
-            HolidayType.MELBOURNE_EVENT, "Melbourne NYE fireworks at Docklands & CBD"
-        ))
-
-        return holidays.sortedBy { it.date }
+        return events
+            .distinctBy { "${it.name}|${it.date}|${it.type}" }
+            .sortedWith(compareBy<CalendarEvent> { it.date }.thenBy { it.type.ordinal }.thenBy { it.name })
     }
+
+    fun getHolidaysForMonth(year: Int, month: Int): List<CalendarEvent> {
+        return getHolidaysForYear(year).filter {
+            it.date.year == year && it.date.monthValue == month
+        }
+    }
+
+    fun getUpcomingEvents(
+        fromDate: LocalDate = LocalDate.now(),
+        monthsAhead: Long = 18,
+        limit: Int = 24
+    ): List<CalendarEvent> {
+        val endDate = fromDate.plusMonths(monthsAhead)
+        return (fromDate.year..endDate.year)
+            .flatMap { getHolidaysForYear(it) }
+            .filter { !it.date.isBefore(fromDate) && !it.date.isAfter(endDate) }
+            .distinctBy { "${it.name}|${it.date}|${it.type}" }
+            .sortedBy { it.date }
+            .take(limit)
+    }
+
+    /**
+     * Get public holidays that are exactly 3 days away for reminder scheduling.
+     */
+    fun getHolidaysIn3Days(fromDate: LocalDate): List<CalendarEvent> {
+        val targetDate = fromDate.plusDays(3)
+        return getHolidaysForYear(targetDate.year).filter {
+            it.date == targetDate && (it.type == HolidayType.NATIONAL || it.type == HolidayType.VICTORIA)
+        }
+    }
+
+    private fun addNewYearsDay(events: MutableList<CalendarEvent>, year: Int) {
+        addFixedPublicHolidayWithObservedDay(
+            events = events,
+            name = "New Year's Day",
+            date = LocalDate.of(year, Month.JANUARY, 1),
+            type = HolidayType.NATIONAL,
+            description = "National public holiday"
+        )
+    }
+
+    private fun addAustraliaDay(events: MutableList<CalendarEvent>, year: Int) {
+        val date = LocalDate.of(year, Month.JANUARY, 26)
+        if (date.isWeekend()) {
+            addFixedEvent(
+                events = events,
+                name = "Australia Day",
+                date = date,
+                type = HolidayType.AUSTRALIA_EVENT,
+                description = "National day; public holiday observed on the following Monday"
+            )
+            addFixedEvent(
+                events = events,
+                name = "Australia Day public holiday",
+                date = nextWeekdayAfter(date),
+                type = HolidayType.NATIONAL,
+                description = "Observed national public holiday"
+            )
+        } else {
+            addFixedEvent(
+                events = events,
+                name = "Australia Day",
+                date = date,
+                type = HolidayType.NATIONAL,
+                description = "National public holiday"
+            )
+        }
+    }
+
+    private fun addEasterPublicHolidays(events: MutableList<CalendarEvent>, year: Int) {
+        val easterSunday = computeEasterSunday(year)
+        addFixedEvent(events, "Good Friday", easterSunday.minusDays(2), HolidayType.NATIONAL, "National public holiday")
+        addFixedEvent(events, "Saturday before Easter Sunday", easterSunday.minusDays(1), HolidayType.NATIONAL, "National public holiday")
+        addFixedEvent(events, "Easter Sunday", easterSunday, HolidayType.NATIONAL, "National public holiday")
+        addFixedEvent(events, "Easter Monday", easterSunday.plusDays(1), HolidayType.NATIONAL, "National public holiday")
+    }
+
+    private fun addVictorianPublicHolidays(events: MutableList<CalendarEvent>, year: Int) {
+        addFixedEvent(
+            events = events,
+            name = "Labour Day",
+            date = LocalDate.of(year, Month.MARCH, 1)
+                .with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.MONDAY)),
+            type = HolidayType.VICTORIA,
+            description = "Victoria public holiday"
+        )
+
+        addFixedEvent(
+            events = events,
+            name = "King's Birthday",
+            date = LocalDate.of(year, Month.JUNE, 1)
+                .with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.MONDAY)),
+            type = HolidayType.VICTORIA,
+            description = "Victoria public holiday"
+        )
+
+        addFixedEvent(
+            events = events,
+            name = "Friday before the AFL Grand Final",
+            date = LocalDate.of(year, Month.SEPTEMBER, 1)
+                .with(TemporalAdjusters.lastInMonth(DayOfWeek.FRIDAY)),
+            type = HolidayType.VICTORIA,
+            description = "Victoria public holiday; exact date is subject to the AFL schedule"
+        )
+
+        addFixedEvent(
+            events = events,
+            name = "Melbourne Cup",
+            date = LocalDate.of(year, Month.NOVEMBER, 1)
+                .with(TemporalAdjusters.dayOfWeekInMonth(1, DayOfWeek.TUESDAY)),
+            type = HolidayType.VICTORIA,
+            description = "Victoria public holiday in most areas"
+        )
+    }
+
+    private fun addChristmasAndBoxingDay(events: MutableList<CalendarEvent>, year: Int) {
+        val additionalDates = mutableSetOf<LocalDate>()
+        val christmas = LocalDate.of(year, Month.DECEMBER, 25)
+        val boxingDay = LocalDate.of(year, Month.DECEMBER, 26)
+
+        addFixedEvent(events, "Christmas Day", christmas, HolidayType.NATIONAL, "National public holiday")
+        addFixedEvent(events, "Boxing Day", boxingDay, HolidayType.NATIONAL, "National public holiday")
+
+        if (christmas.isWeekend()) {
+            val observed = nextAvailableWeekdayAfter(christmas, additionalDates)
+            additionalDates.add(observed)
+            addFixedEvent(
+                events = events,
+                name = "Additional public holiday for Christmas Day",
+                date = observed,
+                type = HolidayType.NATIONAL,
+                description = "Observed public holiday"
+            )
+        }
+
+        if (boxingDay.isWeekend()) {
+            val observed = nextAvailableWeekdayAfter(boxingDay, additionalDates)
+            additionalDates.add(observed)
+            addFixedEvent(
+                events = events,
+                name = "Additional public holiday for Boxing Day",
+                date = observed,
+                type = HolidayType.NATIONAL,
+                description = "Observed public holiday"
+            )
+        }
+    }
+
+    private fun addAustralianObservances(events: MutableList<CalendarEvent>, year: Int) {
+        addFixedEvent(
+            events,
+            "Anniversary of the National Apology",
+            LocalDate.of(year, Month.FEBRUARY, 13),
+            HolidayType.AUSTRALIA_EVENT,
+            "National observance"
+        )
+        addFixedEvent(
+            events,
+            "Harmony Day",
+            LocalDate.of(year, Month.MARCH, 21),
+            HolidayType.AUSTRALIA_EVENT,
+            "Celebrates Australia's cultural diversity"
+        )
+        addFixedEvent(
+            events,
+            "National Sorry Day",
+            LocalDate.of(year, Month.MAY, 26),
+            HolidayType.AUSTRALIA_EVENT,
+            "Remembers the Stolen Generations"
+        )
+        addFixedEvent(
+            events,
+            "National Reconciliation Week starts",
+            LocalDate.of(year, Month.MAY, 27),
+            HolidayType.AUSTRALIA_EVENT,
+            "27 May to 3 June"
+        )
+        addFixedEvent(
+            events,
+            "Mabo Day",
+            LocalDate.of(year, Month.JUNE, 3),
+            HolidayType.AUSTRALIA_EVENT,
+            "Anniversary of the Mabo decision"
+        )
+        addFixedEvent(
+            events,
+            "NAIDOC Week starts",
+            LocalDate.of(year, Month.JULY, 1)
+                .with(TemporalAdjusters.firstInMonth(DayOfWeek.SUNDAY)),
+            HolidayType.AUSTRALIA_EVENT,
+            "National celebration of Aboriginal and Torres Strait Islander peoples"
+        )
+        addFixedEvent(
+            events,
+            "Australian National Flag Day",
+            LocalDate.of(year, Month.SEPTEMBER, 3),
+            HolidayType.AUSTRALIA_EVENT,
+            "National observance"
+        )
+        addFixedEvent(
+            events,
+            "Remembrance Day",
+            LocalDate.of(year, Month.NOVEMBER, 11),
+            HolidayType.AUSTRALIA_EVENT,
+            "National day of commemoration"
+        )
+        addFixedEvent(
+            events,
+            "New Year's Eve",
+            LocalDate.of(year, Month.DECEMBER, 31),
+            HolidayType.AUSTRALIA_EVENT,
+            "Australia-wide New Year's Eve"
+        )
+    }
+
+    private fun addMelbourneEvents(events: MutableList<CalendarEvent>, year: Int) {
+        val labourDay = LocalDate.of(year, Month.MARCH, 1)
+            .with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.MONDAY))
+
+        addFixedEvent(
+            events = events,
+            name = "Moomba Festival",
+            date = labourDay.minusDays(3),
+            type = HolidayType.MELBOURNE_EVENT,
+            description = "Melbourne's Labour Day weekend community festival"
+        )
+        addFixedEvent(
+            events = events,
+            name = "Melbourne Cup Day",
+            date = LocalDate.of(year, Month.NOVEMBER, 1)
+                .with(TemporalAdjusters.dayOfWeekInMonth(1, DayOfWeek.TUESDAY)),
+            type = HolidayType.MELBOURNE_EVENT,
+            description = "Major Melbourne racing event"
+        )
+    }
+
+    private data class HinduFestivalSpec(
+        val name: String,
+        val date: LocalDate,
+        val description: String
+    )
+
+    private val hinduFestivalDatesByYear = mapOf(
+        2026 to listOf(
+            HinduFestivalSpec("Pongal / Makar Sankranti", LocalDate.of(2026, Month.JANUARY, 14), "Major harvest and solar festival"),
+            HinduFestivalSpec("Maha Shivaratri", LocalDate.of(2026, Month.FEBRUARY, 15), "Major festival dedicated to Lord Shiva"),
+            HinduFestivalSpec("Holi", LocalDate.of(2026, Month.MARCH, 3), "Festival of colours"),
+            HinduFestivalSpec("Rama Navami", LocalDate.of(2026, Month.MARCH, 26), "Birth anniversary of Lord Rama"),
+            HinduFestivalSpec("Raksha Bandhan", LocalDate.of(2026, Month.AUGUST, 27), "Celebrates the bond between siblings"),
+            HinduFestivalSpec("Krishna Janmashtami", LocalDate.of(2026, Month.SEPTEMBER, 4), "Birth anniversary of Lord Krishna"),
+            HinduFestivalSpec("Ganesh Chaturthi", LocalDate.of(2026, Month.SEPTEMBER, 15), "Festival dedicated to Lord Ganesha"),
+            HinduFestivalSpec("Navaratri starts", LocalDate.of(2026, Month.OCTOBER, 11), "Nine-night festival honouring the Goddess"),
+            HinduFestivalSpec("Dussehra", LocalDate.of(2026, Month.OCTOBER, 20), "Vijayadashami; celebrates the victory of dharma"),
+            HinduFestivalSpec("Diwali", LocalDate.of(2026, Month.NOVEMBER, 8), "Festival of lights")
+        ),
+        2027 to listOf(
+            HinduFestivalSpec("Pongal / Makar Sankranti", LocalDate.of(2027, Month.JANUARY, 15), "Major harvest and solar festival"),
+            HinduFestivalSpec("Maha Shivaratri", LocalDate.of(2027, Month.MARCH, 6), "Major festival dedicated to Lord Shiva"),
+            HinduFestivalSpec("Holi", LocalDate.of(2027, Month.MARCH, 22), "Festival of colours"),
+            HinduFestivalSpec("Rama Navami", LocalDate.of(2027, Month.APRIL, 15), "Birth anniversary of Lord Rama"),
+            HinduFestivalSpec("Raksha Bandhan", LocalDate.of(2027, Month.AUGUST, 16), "Celebrates the bond between siblings"),
+            HinduFestivalSpec("Krishna Janmashtami", LocalDate.of(2027, Month.AUGUST, 26), "Birth anniversary of Lord Krishna"),
+            HinduFestivalSpec("Ganesh Chaturthi", LocalDate.of(2027, Month.SEPTEMBER, 4), "Festival dedicated to Lord Ganesha"),
+            HinduFestivalSpec("Navaratri starts", LocalDate.of(2027, Month.OCTOBER, 1), "Nine-night festival honouring the Goddess"),
+            HinduFestivalSpec("Dussehra", LocalDate.of(2027, Month.OCTOBER, 10), "Vijayadashami; celebrates the victory of dharma"),
+            HinduFestivalSpec("Diwali", LocalDate.of(2027, Month.OCTOBER, 29), "Festival of lights")
+        )
+    )
+
+    private fun addMajorHinduFestivals(events: MutableList<CalendarEvent>, year: Int) {
+        hinduFestivalDatesByYear[year]?.forEach { festival ->
+            addFixedEvent(
+                events = events,
+                name = festival.name,
+                date = festival.date,
+                type = HolidayType.HINDU_FESTIVAL,
+                description = festival.description
+            )
+        }
+    }
+
+    private fun addFixedPublicHolidayWithObservedDay(
+        events: MutableList<CalendarEvent>,
+        name: String,
+        date: LocalDate,
+        type: HolidayType,
+        description: String
+    ) {
+        addFixedEvent(events, name, date, type, description)
+        if (date.isWeekend()) {
+            addFixedEvent(
+                events = events,
+                name = "$name public holiday",
+                date = nextWeekdayAfter(date),
+                type = type,
+                description = "Observed public holiday"
+            )
+        }
+    }
+
+    private fun addFixedEvent(
+        events: MutableList<CalendarEvent>,
+        name: String,
+        date: LocalDate,
+        type: HolidayType,
+        description: String
+    ) {
+        events.add(CalendarEvent(name, date, type, description))
+    }
+
+    private fun nextWeekdayAfter(date: LocalDate): LocalDate {
+        var candidate = date.plusDays(1)
+        while (candidate.isWeekend()) {
+            candidate = candidate.plusDays(1)
+        }
+        return candidate
+    }
+
+    private fun nextAvailableWeekdayAfter(
+        date: LocalDate,
+        blockedDates: Set<LocalDate>
+    ): LocalDate {
+        var candidate = date.plusDays(1)
+        while (candidate.isWeekend() || candidate in blockedDates) {
+            candidate = candidate.plusDays(1)
+        }
+        return candidate
+    }
+
+    private fun LocalDate.isWeekend(): Boolean =
+        dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY
 
     /**
      * Compute Easter Sunday using the Anonymous Gregorian algorithm.
@@ -214,25 +403,6 @@ object AustralianHolidays {
         val day = ((h + l - 7 * m + 114) % 31) + 1
         return LocalDate.of(year, month, day)
     }
-
-    /**
-     * Get holidays for a specific month across the current and next year
-     * (to support year-boundary scrolling).
-     */
-    fun getHolidaysForMonth(year: Int, month: Int): List<CalendarEvent> {
-        return getHolidaysForYear(year).filter {
-            it.date.monthValue == month && it.date.year == year
-        }
-    }
-
-    /**
-     * Get upcoming holidays that are exactly 3 days away (for reminder scheduling).
-     */
-    fun getHolidaysIn3Days(fromDate: LocalDate): List<CalendarEvent> {
-        val targetDate = fromDate.plusDays(3)
-        val allHolidays = getHolidaysForYear(targetDate.year)
-        return allHolidays.filter {
-            it.date == targetDate && (it.type == HolidayType.NATIONAL || it.type == HolidayType.VICTORIA)
-        }
-    }
 }
+
+

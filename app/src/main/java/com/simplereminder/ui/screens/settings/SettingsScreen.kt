@@ -1,4 +1,4 @@
-package com.simplereminder.ui.screens.settings
+﻿package com.simplereminder.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -189,7 +189,7 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // ── Account Section ──
+            // Account Section
             Text(
                 text = "Account",
                 style = MaterialTheme.typography.titleMedium,
@@ -230,7 +230,7 @@ fun SettingsScreen(
                 modifier = Modifier.padding(vertical = 8.dp)
             )
             Text(
-                text = "Simple Reminder v1.0.0",
+                text = "Simple Reminder v1.0.3",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
@@ -292,3 +292,4 @@ private fun HealthCheckItem(
         }
     }
 }
+

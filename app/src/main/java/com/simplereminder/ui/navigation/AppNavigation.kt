@@ -2,6 +2,7 @@ package com.simplereminder.ui.navigation
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
@@ -26,6 +27,7 @@ import androidx.navigation.navArgument
 import com.google.firebase.auth.FirebaseAuth
 import com.simplereminder.ui.screens.addedit.AddEditReminderScreen
 import com.simplereminder.ui.screens.allreminders.AllRemindersScreen
+import com.simplereminder.ui.screens.archived.ArchivedScreen
 import com.simplereminder.ui.screens.auth.AuthScreen
 import com.simplereminder.ui.screens.calendar.CalendarScreen
 import com.simplereminder.ui.screens.reminderlist.ReminderListScreen
@@ -44,7 +46,8 @@ private data class BottomNavItem(
 private val bottomNavItems = listOf(
     BottomNavItem("Home", Icons.Default.Home, Screen.Home.route),
     BottomNavItem("All", Icons.Default.List, Screen.AllReminders.route),
-    BottomNavItem("Calendar", Icons.Default.DateRange, Screen.Calendar.route)
+    BottomNavItem("Calendar", Icons.Default.DateRange, Screen.Calendar.route),
+    BottomNavItem("Archived", Icons.Default.Archive, Screen.Archived.route)
 )
 
 @Composable
@@ -58,7 +61,8 @@ fun AppNavigation(navController: NavHostController) {
     val showBottomBar = currentDestination?.hierarchy?.any {
         it.route == Screen.Home.route ||
             it.route == Screen.AllReminders.route ||
-            it.route == Screen.Calendar.route
+            it.route == Screen.Calendar.route ||
+            it.route == Screen.Archived.route
     } == true
 
     Scaffold(
@@ -141,6 +145,14 @@ fun AppNavigation(navController: NavHostController) {
 
             composable(Screen.Calendar.route) {
                 CalendarScreen(
+                    onOpenSettings = {
+                        navController.navigate(Screen.Settings.route)
+                    }
+                )
+            }
+
+            composable(Screen.Archived.route) {
+                ArchivedScreen(
                     onOpenSettings = {
                         navController.navigate(Screen.Settings.route)
                     }

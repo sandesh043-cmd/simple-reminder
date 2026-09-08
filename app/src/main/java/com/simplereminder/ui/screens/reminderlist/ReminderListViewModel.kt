@@ -1,16 +1,20 @@
-package com.simplereminder.ui.screens.reminderlist
+﻿package com.simplereminder.ui.screens.reminderlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplereminder.data.local.ReminderEntity
 import com.simplereminder.data.repository.ReminderRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 data class ReminderListUiState(
@@ -32,40 +36,32 @@ class ReminderListViewModel @Inject constructor(
 
     val uiState: StateFlow<ReminderListUiState> = combine(
         repository.getAllReminders(),
-        repository.getCompletedReminders()
-    ) { all, completed ->
-        val now = System.currentTimeMillis()
-        val todayStart = todayStartMillis()
-        val tomorrowStart = todayStart + 24 * 60 * 60 * 1000
-        val dayAfterTomorrowStart = tomorrowStart + 24 * 60 * 60 * 1000
+        repository.getCompletedReminders(),
+        currentTimeTicker()
+    ) { all, completed, now ->
+        val tomorrowStart = dayStartMillis(now, daysFromToday = 1)
+        val dayAfterTomorrowStart = dayStartMillis(now, daysFromToday = 2)
 
         val active = all.filter { it.status == "active" || it.status == "snoozed" }
-        val overdue = active.filter {
-            it.dateTimeUtc <= now && (
-                it.status != "snoozed" ||
-                (it.snoozedUntilUtc != null && it.snoozedUntilUtc <= now)
-            )
-        }
-        val today = active.filter {
-            it.dateTimeUtc in (now + 1)..tomorrowStart &&
-                it.status != "snoozed" &&
-                it.dateTimeUtc > now
-        }
-        val upcoming = active.filter { it.dateTimeUtc > tomorrowStart }
-        // Also include snoozed reminders whose snooze hasn't expired yet in today
-        val snoozed = active.filter {
-            it.status == "snoozed" && (it.snoozedUntilUtc == null || it.snoozedUntilUtc > now)
-        }
+        val overdue = active
+            .filter { effectiveTriggerUtc(it) <= now }
+            .sortedBy { effectiveTriggerUtc(it) }
+        val pending = active.filter { effectiveTriggerUtc(it) > now }
+        val today = pending
+            .filter { effectiveTriggerUtc(it) <= tomorrowStart }
+            .sortedBy { effectiveTriggerUtc(it) }
+        val upcoming = pending
+            .filter { effectiveTriggerUtc(it) > tomorrowStart }
+            .sortedBy { effectiveTriggerUtc(it) }
 
-        // Count reminders for tomorrow specifically
-        val tomorrowCount = active.filter {
-            it.dateTimeUtc in (tomorrowStart + 1) until dayAfterTomorrowStart &&
-                it.status != "snoozed"
-        }.size
+        val tomorrowCount = pending.count {
+            val trigger = effectiveTriggerUtc(it)
+            trigger > tomorrowStart && trigger < dayAfterTomorrowStart
+        }
 
         ReminderListUiState(
             overdueReminders = overdue,
-            todayReminders = today + snoozed,
+            todayReminders = today,
             upcomingReminders = upcoming,
             completedReminders = completed,
             tomorrowCount = tomorrowCount,
@@ -104,12 +100,34 @@ class ReminderListViewModel @Inject constructor(
         }
     }
 
-    private fun todayStartMillis(): Long {
-        val cal = java.util.Calendar.getInstance()
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        cal.set(java.util.Calendar.MINUTE, 0)
-        cal.set(java.util.Calendar.SECOND, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
+    private fun effectiveTriggerUtc(reminder: ReminderEntity): Long =
+        if (reminder.status == "snoozed" && reminder.snoozedUntilUtc != null) {
+            reminder.snoozedUntilUtc
+        } else {
+            reminder.dateTimeUtc
+        }
+
+    private fun currentTimeTicker() = flow {
+        emit(System.currentTimeMillis())
+        while (true) {
+            delay(millisUntilNextMinute())
+            emit(System.currentTimeMillis())
+        }
+    }
+
+    private fun millisUntilNextMinute(nowUtc: Long = System.currentTimeMillis()): Long {
+        val minuteMillis = TimeUnit.MINUTES.toMillis(1)
+        return minuteMillis - (nowUtc % minuteMillis)
+    }
+
+    private fun dayStartMillis(nowUtc: Long, daysFromToday: Int): Long {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = nowUtc
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        cal.add(Calendar.DAY_OF_YEAR, daysFromToday)
         return cal.timeInMillis
     }
 }

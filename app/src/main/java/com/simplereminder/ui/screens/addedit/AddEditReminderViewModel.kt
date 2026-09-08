@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -38,6 +39,7 @@ class AddEditReminderViewModel @Inject constructor(
 
     private val reminderId: String? = savedStateHandle["reminderId"]
     private var existingEntity: ReminderEntity? = null
+    private var editingZone: ZoneId? = null
 
     private val _uiState = MutableStateFlow(AddEditUiState())
     val uiState: StateFlow<AddEditUiState> = _uiState.asStateFlow()
@@ -47,14 +49,11 @@ class AddEditReminderViewModel @Inject constructor(
             loadReminder(reminderId)
         } else {
             // Round default time to nearest 5 minutes
-            val now = LocalTime.now().plusMinutes(30)
-            val roundedMinute = ((now.minute + 4) / 5) * 5
-            val rounded = if (roundedMinute >= 60) {
-                LocalTime.of(now.hour + 1, 0)
-            } else {
-                LocalTime.of(now.hour, roundedMinute)
-            }
-            _uiState.value = _uiState.value.copy(time = rounded)
+            val rounded = defaultReminderDateTime()
+            _uiState.value = _uiState.value.copy(
+                date = rounded.toLocalDate(),
+                time = rounded.toLocalTime()
+            )
         }
     }
 
@@ -63,8 +62,10 @@ class AddEditReminderViewModel @Inject constructor(
             val entity = repository.getReminderById(id) ?: return@launch
             existingEntity = entity
 
+            val zone = try { ZoneId.of(entity.timeZone) } catch (_: Exception) { ZoneId.systemDefault() }
+            editingZone = zone
             val zoned = java.time.Instant.ofEpochMilli(entity.dateTimeUtc)
-                .atZone(ZoneId.systemDefault())
+                .atZone(zone)
 
             _uiState.value = AddEditUiState(
                 text = entity.text,
@@ -104,7 +105,7 @@ class AddEditReminderViewModel @Inject constructor(
         _uiState.value = state.copy(isSaving = true)
 
         viewModelScope.launch {
-            val zone = ZoneId.systemDefault()
+            val zone = editingZone ?: ZoneId.systemDefault()
             val zoned = ZonedDateTime.of(state.date, state.time, zone)
             val utcMillis = zoned.toInstant().toEpochMilli()
             val now = System.currentTimeMillis()
@@ -117,6 +118,7 @@ class AddEditReminderViewModel @Inject constructor(
                     category = state.category.key,
                     status = "active",
                     snoozedUntilUtc = null,
+                    completedAtUtc = null,
                     updatedAtUtc = now,
                     timeZone = zone.id,
                     localHour = state.time.hour,
@@ -158,6 +160,16 @@ class AddEditReminderViewModel @Inject constructor(
         viewModelScope.launch {
             repository.deleteReminder(id)
             _uiState.value = _uiState.value.copy(savedSuccessfully = true)
+        }
+    }
+
+    private fun defaultReminderDateTime(): LocalDateTime {
+        val candidate = LocalDateTime.now().plusMinutes(30).withSecond(0).withNano(0)
+        val roundedMinute = ((candidate.minute + 4) / 5) * 5
+        return if (roundedMinute >= 60) {
+            candidate.plusHours(1).withMinute(0)
+        } else {
+            candidate.withMinute(roundedMinute)
         }
     }
 }

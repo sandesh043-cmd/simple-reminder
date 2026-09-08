@@ -1,4 +1,4 @@
-package com.simplereminder.notifications
+﻿package com.simplereminder.notifications
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import com.simplereminder.data.local.ReminderEntity
+import com.simplereminder.util.OverdueReminderPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,8 +44,44 @@ class AlarmScheduler @Inject constructor(
             reminder.dateTimeUtc
         }
 
+        val now = System.currentTimeMillis()
+        if (triggerUtcMillis <= now) {
+            Log.d("AlarmScheduler", "${reminder.id} is overdue; scheduling follow-up instead of dropping it")
+            scheduleOverdueFollowUp(reminder, nowUtc = now)
+            return
+        }
+
+        scheduleAt(reminder, triggerUtcMillis, "alarm")
+    }
+
+    /**
+     * Schedule the next overdue nudge for an active reminder. This never changes
+     * the reminder's stored date/time; it only registers an AlarmManager alarm.
+     */
+    fun scheduleOverdueFollowUp(
+        reminder: ReminderEntity,
+        nowUtc: Long = System.currentTimeMillis(),
+        minDelayMillis: Long = 0L
+    ) {
+        if (reminder.isDeleted || reminder.status == "deleted" || reminder.status == "completed") return
+
+        val triggerUtcMillis = OverdueReminderPolicy.nextOverdueFollowUp(
+            nowUtc = nowUtc,
+            lastNotifiedUtc = reminder.lastNotifiedUtc,
+            minDelayMillis = minDelayMillis
+        )
+
+        scheduleAt(reminder, triggerUtcMillis, "overdue follow-up")
+    }
+
+    fun scheduleOverdueFollowUpAt(reminder: ReminderEntity, triggerUtcMillis: Long) {
+        if (reminder.isDeleted || reminder.status == "deleted" || reminder.status == "completed") return
+        scheduleAt(reminder, triggerUtcMillis, "overdue follow-up")
+    }
+
+    private fun scheduleAt(reminder: ReminderEntity, triggerUtcMillis: Long, reason: String) {
         if (triggerUtcMillis <= System.currentTimeMillis()) {
-            Log.d("AlarmScheduler", "Skipping past alarm for ${reminder.id}")
+            Log.d("AlarmScheduler", "Skipping past $reason for ${reminder.id}")
             return
         }
 
@@ -65,7 +102,7 @@ class AlarmScheduler @Inject constructor(
                     pendingIntent
                 )
             }
-            Log.d("AlarmScheduler", "Scheduled alarm for ${reminder.id} at $triggerUtcMillis")
+            Log.d("AlarmScheduler", "Scheduled $reason for ${reminder.id} at $triggerUtcMillis")
         } catch (e: SecurityException) {
             Log.e("AlarmScheduler", "Cannot schedule exact alarm", e)
         }
@@ -112,3 +149,4 @@ class AlarmScheduler @Inject constructor(
         )
     }
 }
+

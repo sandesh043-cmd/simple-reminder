@@ -1,5 +1,6 @@
 package com.simplereminder.data.sync
 
+import android.content.Context
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
@@ -7,8 +8,12 @@ import com.google.firebase.firestore.QuerySnapshot
 import com.simplereminder.data.local.ReminderDao
 import com.simplereminder.data.local.ReminderEntity
 import com.simplereminder.notifications.AlarmScheduler
+import com.simplereminder.util.AppUpdateTracker
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,7 +34,8 @@ class FirestoreSyncManager @Inject constructor(
     private val firestoreDataSource: FirestoreDataSource,
     private val dao: ReminderDao,
     private val alarmScheduler: AlarmScheduler,
-    private val auth: FirebaseAuth
+    private val auth: FirebaseAuth,
+    @ApplicationContext private val context: Context
 ) {
     companion object {
         private const val TAG = "FirestoreSyncManager"
@@ -134,6 +140,11 @@ class FirestoreSyncManager @Inject constructor(
             // Local has unsynced changes — local wins, will be uploaded later
             Log.d(TAG, "Skipping remote for $remoteId — local has pending changes")
         } else if (remote.updatedAtUtc > local.updatedAtUtc) {
+            if (shouldProtectLocalScheduleAfterUpdate(local, remote)) {
+                protectLocalSchedule(local, remote)
+                return
+            }
+
             // Remote is newer — apply it
             val merged = remote.copy(
                 alarmRequestCode = local.alarmRequestCode,
@@ -149,6 +160,54 @@ class FirestoreSyncManager @Inject constructor(
         } else {
             Log.d(TAG, "Remote $remoteId is not newer, skipping")
         }
+    }
+
+    private suspend fun protectLocalSchedule(local: ReminderEntity, remote: ReminderEntity) {
+        val protectedLocal = local.copy(
+            updatedAtUtc = maxOf(System.currentTimeMillis(), remote.updatedAtUtc + 1),
+            isSynced = false
+        )
+
+        dao.upsert(protectedLocal)
+        alarmScheduler.cancel(protectedLocal.id, protectedLocal.alarmRequestCode)
+        alarmScheduler.schedule(protectedLocal)
+
+        val uid = auth.currentUser?.uid
+        if (uid != null) {
+            try {
+                firestoreDataSource.upsertReminder(uid, protectedLocal)
+                dao.updateSyncStatus(protectedLocal.id, synced = true)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to re-upload protected schedule ${protectedLocal.id}", e)
+            }
+        }
+
+        Log.w(TAG, "Protected local schedule for ${local.id} from suspicious post-update rollback")
+    }
+
+    private fun shouldProtectLocalScheduleAfterUpdate(
+        local: ReminderEntity,
+        remote: ReminderEntity
+    ): Boolean {
+        val now = System.currentTimeMillis()
+        if (!AppUpdateTracker.isRecentlyPackageReplaced(context, now)) return false
+        if (local.status != "active" && local.status != "snoozed") return false
+        if (remote.status != "active" && remote.status != "snoozed") return false
+        if (local.dateTimeUtc <= now) return false
+        if (remote.dateTimeUtc >= local.dateTimeUtc) return false
+
+        val zone = try { ZoneId.of(local.timeZone) } catch (_: Exception) { ZoneId.systemDefault() }
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val localDate = Instant.ofEpochMilli(local.dateTimeUtc).atZone(zone).toLocalDate()
+        val remoteDate = Instant.ofEpochMilli(remote.dateTimeUtc).atZone(zone).toLocalDate()
+
+        val sameScheduleShape = local.repeat == remote.repeat &&
+            local.localHour == remote.localHour &&
+            local.localMinute == remote.localMinute
+
+        return sameScheduleShape &&
+            localDate.isAfter(today) &&
+            !remoteDate.isAfter(today)
     }
 
     /**

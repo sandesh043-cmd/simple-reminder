@@ -1,4 +1,4 @@
-package com.simplereminder.ui.screens.calendar
+﻿package com.simplereminder.ui.screens.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -62,7 +64,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CalendarScreen(
     onOpenSettings: () -> Unit,
@@ -160,6 +162,20 @@ fun CalendarScreen(
                     )
                 }
                 items(uiState.holidays) { event ->
+                    EventCard(event)
+                }
+            }
+
+            if (uiState.upcomingEvents.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Upcoming Events",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+                items(uiState.upcomingEvents) { event ->
                     EventCard(event)
                 }
             }
@@ -263,7 +279,9 @@ private fun CalendarGrid(
                         // Pick the highest priority event type for the dot color
                         val hasNational = eventsOnDay.any { it.type == HolidayType.NATIONAL }
                         val hasVictoria = eventsOnDay.any { it.type == HolidayType.VICTORIA }
+                        val hasAustraliaEvent = eventsOnDay.any { it.type == HolidayType.AUSTRALIA_EVENT }
                         val hasMelbourne = eventsOnDay.any { it.type == HolidayType.MELBOURNE_EVENT }
+                        val hasHindu = eventsOnDay.any { it.type == HolidayType.HINDU_FESTIVAL }
 
                         Box(
                             modifier = Modifier
@@ -297,6 +315,8 @@ private fun CalendarGrid(
                                     color = when {
                                         hasNational -> AccentRed
                                         hasVictoria -> AccentOrange
+                                        hasAustraliaEvent -> AccentGreen
+                                        hasHindu -> AccentBlue
                                         isToday -> AccentBlue
                                         else -> TextPrimary
                                     },
@@ -321,11 +341,25 @@ private fun CalendarGrid(
                                                     .background(AccentOrange, CircleShape)
                                             )
                                         }
+                                        if (hasAustraliaEvent) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(4.dp)
+                                                    .background(AccentGreen, CircleShape)
+                                            )
+                                        }
                                         if (hasMelbourne) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(4.dp)
                                                     .background(AccentPurple, CircleShape)
+                                            )
+                                        }
+                                        if (hasHindu) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(4.dp)
+                                                    .background(AccentBlue, CircleShape)
                                             )
                                         }
                                     }
@@ -344,17 +378,21 @@ private fun CalendarGrid(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HolidayLegend() {
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         LegendItem(color = AccentRed, label = "National")
         LegendItem(color = AccentOrange, label = "Victoria")
+        LegendItem(color = AccentGreen, label = "Australia")
         LegendItem(color = AccentPurple, label = "Melbourne")
+        LegendItem(color = AccentBlue, label = "Hindu")
     }
 }
 
@@ -382,12 +420,16 @@ private fun EventCard(event: CalendarEvent) {
     val accentColor = when (event.type) {
         HolidayType.NATIONAL -> AccentRed
         HolidayType.VICTORIA -> AccentOrange
+        HolidayType.AUSTRALIA_EVENT -> AccentGreen
         HolidayType.MELBOURNE_EVENT -> AccentPurple
+        HolidayType.HINDU_FESTIVAL -> AccentBlue
     }
     val typeLabel = when (event.type) {
         HolidayType.NATIONAL -> "National Holiday"
         HolidayType.VICTORIA -> "Victoria Holiday"
+        HolidayType.AUSTRALIA_EVENT -> "Australia Event"
         HolidayType.MELBOURNE_EVENT -> "Melbourne Event"
+        HolidayType.HINDU_FESTIVAL -> "Hindu Festival"
     }
 
     Card(
@@ -422,7 +464,7 @@ private fun EventCard(event: CalendarEvent) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = event.date.format(DateTimeFormatter.ofPattern("EEE, d MMM")),
+                        text = event.date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -445,3 +487,5 @@ private fun EventCard(event: CalendarEvent) {
         }
     }
 }
+
+

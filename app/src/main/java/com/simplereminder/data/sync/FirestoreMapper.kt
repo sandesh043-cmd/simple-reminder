@@ -42,10 +42,12 @@ object FirestoreMapper {
         // New Phase 3 fields — handle missing gracefully
         val timeZone = doc.getString("timeZone")
             ?: ZoneId.systemDefault().id
+        val zone = try { ZoneId.of(timeZone) } catch (_: Exception) { ZoneId.systemDefault() }
+        val fallbackLocalDateTime = dateTime.toDate().toInstant().atZone(zone)
         val localHour = doc.getLong("localHour")?.toInt()
-            ?: dateTime.toDate().let { java.util.Calendar.getInstance().apply { time = it }.get(java.util.Calendar.HOUR_OF_DAY) }
+            ?: fallbackLocalDateTime.hour
         val localMinute = doc.getLong("localMinute")?.toInt()
-            ?: dateTime.toDate().let { java.util.Calendar.getInstance().apply { time = it }.get(java.util.Calendar.MINUTE) }
+            ?: fallbackLocalDateTime.minute
         val deviceSource = doc.getString("deviceSource") ?: "web"
 
         val deletedAt = doc.getTimestamp("deletedAt")
@@ -100,6 +102,8 @@ object FirestoreMapper {
         put("deviceSource", entity.deviceSource)
         if (entity.isDeleted) {
             put("deletedAt", FieldValue.serverTimestamp())
+        } else {
+            put("deletedAt", FieldValue.delete())
         }
     }
 

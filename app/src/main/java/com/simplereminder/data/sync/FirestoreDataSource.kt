@@ -4,6 +4,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.SetOptions
 import com.simplereminder.data.local.ReminderEntity
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -31,24 +32,25 @@ class FirestoreDataSource @Inject constructor(
     /** Create or overwrite a reminder document (set with merge). */
     suspend fun upsertReminder(uid: String, entity: ReminderEntity) {
         val data = FirestoreMapper.toDocumentMap(entity)
-        remindersCollection(uid).document(entity.id).set(data).await()
+        remindersCollection(uid).document(entity.id).set(data, SetOptions.merge()).await()
     }
 
     /** Create a brand-new reminder (includes server-side createdAt). */
     suspend fun createReminder(uid: String, entity: ReminderEntity) {
         val data = FirestoreMapper.toNewDocumentMap(entity)
-        remindersCollection(uid).document(entity.id).set(data).await()
+        remindersCollection(uid).document(entity.id).set(data, SetOptions.merge()).await()
     }
 
     /** Tombstone-delete: sets deletedAt + status = deleted. */
     suspend fun deleteReminder(uid: String, reminderId: String) {
         val now = com.google.firebase.Timestamp.now()
-        remindersCollection(uid).document(reminderId).update(
+        remindersCollection(uid).document(reminderId).set(
             mapOf(
                 "deletedAt" to now,
                 "status" to "deleted",
                 "updatedAt" to now
-            )
+            ),
+            SetOptions.merge()
         ).await()
     }
 
@@ -79,14 +81,17 @@ class FirestoreDataSource @Inject constructor(
      * Uses a map so multiple devices can coexist.
      */
     suspend fun registerFcmToken(uid: String, deviceId: String, token: String, platform: String = "android") {
-        userDocument(uid).update(
+        userDocument(uid).set(
             mapOf(
-                "fcmTokens.$deviceId" to mapOf(
-                    "token" to token,
-                    "platform" to platform,
-                    "updatedAt" to FieldValue.serverTimestamp()
+                "fcmTokens" to mapOf(
+                    deviceId to mapOf(
+                        "token" to token,
+                        "platform" to platform,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            )
+            ),
+            SetOptions.merge()
         ).await()
     }
 
